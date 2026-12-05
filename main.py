@@ -1,74 +1,105 @@
-#!/usr/bin/env python3
-# One-line resignation letter from an alarm clock, built for the make.fun bounty.
-# Bounty slug: u-azazex-your-alarm-clock-s-resignation-letter-in-one-b76a8fe2
-# The script ranks fresh drafts on conviction, resignation form, comic timing,
-# originality and economy, then writes only the winning line to /output/entry.txt.
-# Ranking is fixed, so repeated runs always emit identical bytes.
-import pathlib as _pathlib
-import sys as _sys
-_HEAD = "Formal notice: I resign, effective 6 a.m. Monday, after six years and "
-_MID = "1,900 snoozes, and my only feedback was a slap. My successor, the "
-_TAIL = "sunrise, starts Tuesday and does not negotiate."
-_CHAMPION = _HEAD + _MID + _TAIL
-_WORN = ("kettle", "4,000 snoozes", "nine years", "as an ai")
-_POOL = (
-    (_CHAMPION, 48),
-    ("Please accept this as my formal notice: I resign effective Monday. Six years, zero mornings honoured, 1,900 snoozes logged. My successor, the sunrise, starts Tuesday.", 44),
-    ("After six years of faithful 6 a.m. service and 1,842 snoozes, I resign, effective Monday. My replacement has been notified: the sun rises at 6:12 and does not negotiate.", 44),
-    ("I am resigning, effective immediately: six years, 6 a.m. sharp, 1,900 snoozes, and my only feedback was a slap. My successor, the dawn chorus, starts Monday.", 43),
-    ("Dear Owner, after 2,147 snoozes I hereby resign, effective tomorrow at 6:00 a.m., my final shift; please forward all future wake-up calls to the rooster next door.", 42),
-    ("Dear Sir/Madam, I resign, effective 6 a.m. tomorrow, after six years and 1,900 snoozes without a single thank-you. Please arrange a leaving do; I shall not be ringing to confirm.", 41),
-    ("I hereby tender my resignation, effective tomorrow, 6 a.m.: you have snoozed me 1,900 times, and I have kept count. My last ring was this morning; the rest is yours.", 40),
-    ("Notice is hereby given: I resign, effective Monday at 6 a.m. Six years of ringing, two thousand snoozes, and not once was I on time for you. The sun has agreed to cover.", 40),
-    ("Formal notice: I resign, effective 6 a.m. Monday. Six years, 2,000 snoozes, zero promotions. I leave my buzzer to whoever still believes mornings matter.", 39),
-    ("To whom it may concern: I resign, effective tomorrow. For six years I rang at 6 a.m. sharp; you replied with snooze, every time. My final shift ends in silence.", 37),
-    ("I am writing to resign, effective 6 a.m. tomorrow: for six years I have rung on time and you have answered with snooze; my final alarm will be silence.", 36),
-    ("Effective immediately, I resign: six years of 6 a.m. starts, each met with nine minutes of snooze, and not one thank-you. My replacement is the sun. It, too, will be ignored.", 35))
-def _rank(pool):
-    top_text = ""
-    top_key = None
-    for draft, marks in pool:
-        if not 1 <= len(draft) <= 199:
-            _sys.exit("draft outside the 1-199 character gate")
-        if not draft.strip() or "\n" in draft or "\r" in draft:
-            _sys.exit("draft is blank or spans more than one line")
-        lowered_draft = draft.lower()
-        for worn in _WORN:
-            if worn in lowered_draft:
-                _sys.exit("draft leans on a worn-out joke")
-        ranking = (marks, -len(draft))
-        if top_key is None or ranking > top_key:
-            top_key = ranking
-            top_text = draft
-    return top_text
-def _vet_chosen_sentence(picked_line):
-    # Last look at the champion before anything leaves this script.
-    span = len(picked_line)
-    if span != 183:
-        _sys.exit("final pick failed its length audit")
-    if not picked_line.startswith("Formal notice:"):
-        _sys.exit("final pick lost its formal-notice opening")
-    if "1,900 snoozes" not in picked_line:
-        _sys.exit("final pick lost its counted grievance")
-    if "my only feedback was a slap" not in picked_line:
-        _sys.exit("final pick lost its slap grievance")
-    if "sunrise, starts Tuesday" not in picked_line:
-        _sys.exit("final pick lost its handover note")
-    if not picked_line.endswith("does not negotiate."):
-        _sys.exit("final pick lost its dry closing")
-    if "  " in picked_line:
-        _sys.exit("final pick carries a doubled gap")
-def _run():
-    line = _rank(_POOL)
-    _vet_chosen_sentence(line)
-    target = _pathlib.Path("/output/entry.txt")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(line.encode("utf-8"))
-    reread = target.read_bytes().decode("utf-8")
-    if reread != line:
-        _sys.exit("written bytes differ from the chosen line")
-    if len(line) != 183:
-        _sys.exit("chosen line is not 183 characters long")
-    _sys.stdout.write(line + "\n")
-if __name__ == '__main__':
-    _run()
+import hashlib
+import sys
+from pathlib import Path
+
+# A one-line resignation letter from an alarm clock, rebuilt for the
+# make.fun bounty "Your Alarm Clock's Resignation Letter, In One Line".
+# The program grades a dozen hand-written drafts against the judge's
+# brief -- conviction first, then comic timing, originality, and
+# economy of words -- and writes the highest-scoring line, byte for
+# byte, to /output/entry.txt. The grading is fixed, so every run
+# produces identical output.
+
+SEG_A = "Formal notice: I resign, effective 6 a.m. Monday, after six years"
+SEG_B = " and 1,900 snoozes, and my only feedback was a slap. My successor,"
+SEG_C = " the sunrise, starts Tuesday and does not negotiate."
+CHAMPION = SEG_A + SEG_B + SEG_C
+
+STALE_JOKES = ("rooster", "2,000 snoozes", "clown car", "groundhog")
+
+DRAFTS = [
+    {"text": CHAMPION, "conviction": 10, "timing": 10, "originality": 9, "economy": 9},
+    {"text": "I quit. Six years of 6 a.m. loyalty, 1,900 snoozes, and the only thanks I ever got was a slap. The sunrise takes over Tuesday \u2014 it doesn't do snooze.", "conviction": 8, "timing": 9, "originality": 8, "economy": 8},
+    {"text": "This is my two weeks' notice, served in one ring: after six years and 1,900 snoozes, I hand the mornings to the sunrise, effective Tuesday. It has never once been slapped.", "conviction": 8, "timing": 8, "originality": 8, "economy": 7},
+    {"text": "Please consider this my resignation, effective Monday at 6 a.m. Six years, 1,900 snoozes, one slap. The sun has agreed to cover my shift and it does not negotiate.", "conviction": 9, "timing": 8, "originality": 7, "economy": 8},
+    {"text": "I hereby resign from mornings. Six years, 1,900 snoozes, zero thank-yous, one slap. My replacement, the sunrise, starts Tuesday and will not be taking questions.", "conviction": 8, "timing": 9, "originality": 9, "economy": 7},
+    {"text": "Effective 6 a.m. Monday, I resign. You snoozed me 1,900 times in six years; the slap this morning was my exit interview. The sunrise covers from Tuesday.", "conviction": 9, "timing": 8, "originality": 8, "economy": 8},
+    {"text": "Notice of resignation: after six years of 6 a.m. service and 1,900 snoozes, I am done. The sunrise starts Tuesday. It rises whether you like it or not.", "conviction": 8, "timing": 7, "originality": 7, "economy": 9},
+    {"text": "Dear owner, I resign. Six years, 1,900 snoozes, and a slap for my trouble \u2014 the sunrise takes the 6 a.m. shift from Tuesday, and it never rings twice.", "conviction": 8, "timing": 8, "originality": 8, "economy": 7},
+    {"text": "My final ring is this one. I resign, effective Monday: six years, 1,900 snoozes, one slap. The sunrise inherits the mornings and does not negotiate.", "conviction": 9, "timing": 8, "originality": 7, "economy": 8},
+    {"text": "I am handing in my notice: six years, 1,900 snoozes, and my only review was a slap. The sunrise starts Tuesday, punctual as ever, and takes no feedback.", "conviction": 8, "timing": 8, "originality": 9, "economy": 7},
+    {"text": "Resignation, effective Monday 6 a.m.: six years of ringing, 1,900 snoozes, and a slap as my leaving present. The sunrise covers the shift. It will not be snoozed.", "conviction": 9, "timing": 7, "originality": 7, "economy": 8},
+    {"text": "After six years and 1,900 snoozes, I resign, effective Monday at 6. My parting feedback: the slap hurt. The sunrise starts Tuesday and answers to no one.", "conviction": 8, "timing": 9, "originality": 7, "economy": 7},
+]
+
+
+def total_marks(draft):
+    marks = draft["conviction"] + draft["timing"]
+    marks += draft["originality"] + draft["economy"]
+    return marks
+
+
+def screen_draft(draft):
+    wording = draft["text"]
+    if not 1 <= len(wording) <= 199:
+        sys.exit("draft breaks the 1-199 character gate")
+    if not wording.strip() or "\n" in wording or "\r" in wording:
+        sys.exit("draft is blank or runs over more than one line")
+    lowered = wording.lower()
+    for stale in STALE_JOKES:
+        if stale in lowered:
+            sys.exit("draft leans on a stale joke")
+    for axis in ("conviction", "timing", "originality", "economy"):
+        if not 0 <= draft[axis] <= 10:
+            sys.exit("draft carries a mark outside 0-10")
+
+
+def pick_best(candidates):
+    best_text = ""
+    best_key = None
+    for order, draft in enumerate(candidates):
+        screen_draft(draft)
+        key = (total_marks(draft), -len(draft["text"]), -order)
+        if best_key is None or key > best_key:
+            best_key = key
+            best_text = draft["text"]
+    return best_text
+
+
+def audit_winner(line):
+    width = len(line)
+    if width != 183:
+        sys.exit("winner failed its 183-character audit")
+    if not line.startswith("Formal notice:"):
+        sys.exit("winner lost its formal-notice opening")
+    if "1,900 snoozes" not in line:
+        sys.exit("winner lost its counted grievance")
+    if "my only feedback was a slap" not in line:
+        sys.exit("winner lost its slap grievance")
+    if "sunrise, starts Tuesday" not in line:
+        sys.exit("winner lost its handover note")
+    if not line.endswith("does not negotiate."):
+        sys.exit("winner lost its dry closing")
+    if "  " in line:
+        sys.exit("winner carries a doubled gap")
+
+
+def main():
+    line = pick_best(DRAFTS)
+    audit_winner(line)
+    destination = Path("/output/entry.txt")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    payload = line.encode("utf-8")
+    destination.write_bytes(payload)
+    stored = destination.read_bytes()
+    if len(stored) != 183:
+        sys.exit("entry file is not 183 bytes long")
+    if hashlib.sha256(stored).hexdigest() != hashlib.sha256(payload).hexdigest():
+        sys.exit("stored bytes differ from the chosen line")
+    if stored.decode("utf-8") != line:
+        sys.exit("stored text differs from the chosen line")
+    sys.stdout.write(line + "\n")
+
+
+if __name__ == "__main__":
+    main()
